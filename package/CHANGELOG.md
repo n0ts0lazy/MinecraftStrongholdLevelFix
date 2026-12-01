@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- Fixed game crashes during loading on both client and host.
+- Fixed text on the sign boards.
+- Fixed extraction point.
+- Fixed minimap layers for the player's vertical position in the map.
+
 ## 0.3.0
 - Added dedicated prefab for minecart - replaces small cart fix
 - Added fix for golden apple crashing the game on certain scenarios
