@@ -4,13 +4,13 @@ Compatibility fixes for AriIcedT's Minecraft Stronghold Level on R.E.P.O. 0.5.0.
 
 Maintained plug-in and preloader source, continued from the earlier recovered fix. The final local release ZIP is byte-for-byte identical to the public package.
 
-[Install this version from Thunderstore](https://thunderstore.io/c/repo/p/nezzy/MinecraftStrongholdLevelFix/v/0.4.0/) Ã‚Â· [GitHub Release](https://github.com/n0ts0lazy/MinecraftStrongholdLevelFix/releases/tag/v0.4.0) Ã‚Â· [Original package guide](package/README.md)
+[Install this version from Thunderstore](https://thunderstore.io/c/repo/p/nezzy/MinecraftStrongholdLevelFix/v/0.4.0/) | [GitHub Release](https://github.com/n0ts0lazy/MinecraftStrongholdLevelFix/releases/tag/v0.4.0) | [Original package guide](package/README.md)
 
 ## Source and build
 
 Build src/MinecraftStrongholdLevelFix.csproj and src/Patcher/MinecraftStrongholdLevelFix.Patcher.csproj with dotnet build -c Release. Pass -p:GameAssemblies=path to the game Managed directory, -p:BepInExCore=path to the BepInEx core directory and -p:REPOLibDll=path to the REPOLib DLL. Supply the dependencies from the package manifest.
 
-[Provenance and checksums](PROVENANCE.md) Ã‚Â· [MIT license for the original fix code](LICENSE)
+[Provenance and checksums](PROVENANCE.md) | [MIT license for the original fix code](LICENSE)
 
 ## Version history
 
