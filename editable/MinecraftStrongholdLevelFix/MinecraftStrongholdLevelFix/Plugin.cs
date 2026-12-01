@@ -6,7 +6,7 @@ using HarmonyLib;
 
 namespace MinecraftStrongholdLevelFix;
 
-[BepInPlugin("nezzy.MinecraftStrongholdLevelFix", "Minecraft Stronghold Level Fix", "0.2.0")]
+[BepInPlugin("nezzy.MinecraftStrongholdLevelFix", "Minecraft Stronghold Level Fix", "0.3.0")]
 [BepInDependency("MinecraftStrongholdLevel", BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency("REPOLib", BepInDependency.DependencyFlags.HardDependency)]
 public sealed class Plugin : BaseUnityPlugin
@@ -16,6 +16,7 @@ public sealed class Plugin : BaseUnityPlugin
 	private void Awake()
 	{
 		Log = base.Logger;
+		MinecartReplacementAssets.Load(base.Info.Location);
 		new Harmony(base.Info.Metadata.GUID).PatchAll();
 	}
 

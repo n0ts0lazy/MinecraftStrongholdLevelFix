@@ -1,13 +1,24 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
 using Photon.Pun;
+using REPOLib.Modules;
 using UnityEngine;
 
 namespace MinecraftStrongholdLevelFix;
 
 internal sealed class MinecartReplacementController : MonoBehaviour
 {
-	private const string SmallCartResourcePath = "Items/Item Cart Small";
+	private readonly MinecartSpawnPolicy spawnPolicy = new MinecartSpawnPolicy();
+
+	private readonly Dictionary<MinecartSpawnIdentity, GameObject> suppressedMinecarts = new Dictionary<MinecartSpawnIdentity, GameObject>();
+
+	private readonly Dictionary<string, int> positionOccurrences = new Dictionary<string, int>();
+
+	private readonly HashSet<int> processedInstanceIds = new HashSet<int>();
+
+	private const float UniqueVisualMatchDistanceSquared = 0.25f;
 
 	internal static void Replace(GameObject legacyCart)
 	{
@@ -17,118 +28,161 @@ internal sealed class MinecartReplacementController : MonoBehaviour
 			minecartReplacementController = new GameObject("Stronghold Minecart Replacement").AddComponent<MinecartReplacementController>();
 			UnityEngine.Object.DontDestroyOnLoad(minecartReplacementController.gameObject);
 		}
-		minecartReplacementController.StartCoroutine(minecartReplacementController.ReplaceRoutine(legacyCart));
+		minecartReplacementController.HandleLegacyMinecart(legacyCart);
 	}
 
-	private IEnumerator ReplaceRoutine(GameObject legacyCart)
+	internal static void ResetForLevelLoad()
 	{
-		if (legacyCart == null)
+		MinecartReplacementController minecartReplacementController = UnityEngine.Object.FindObjectOfType<MinecartReplacementController>();
+		if (!(minecartReplacementController == null))
 		{
-			yield break;
+			minecartReplacementController.spawnPolicy.ResetForLevelLoad();
+			minecartReplacementController.suppressedMinecarts.Clear();
+			minecartReplacementController.positionOccurrences.Clear();
+			minecartReplacementController.processedInstanceIds.Clear();
 		}
-		Vector3 position = legacyCart.transform.position;
-		Quaternion rotation = legacyCart.transform.rotation;
-		legacyCart.SetActive(value: false);
-		Plugin.Log.LogInfo("Replacing Stronghold Minecart with the current vanilla small-cart physics prefab.");
-		GameObject replacement = null;
-		if (SemiFunc.IsMultiplayer())
-		{
-			if (PhotonNetwork.IsMasterClient)
-			{
-				replacement = PhotonNetwork.InstantiateRoomObject("Items/Item Cart Small", position, rotation, 0);
-			}
-		}
-		else
-		{
-			GameObject gameObject = Resources.Load<GameObject>("Items/Item Cart Small");
-			if (gameObject == null)
-			{
-				Plugin.Log.LogError("Could not load vanilla small cart at 'Items/Item Cart Small'.");
-				yield break;
-			}
-			replacement = UnityEngine.Object.Instantiate(gameObject, position, rotation);
-		}
-		int frame = 0;
-		while (replacement == null && frame < 600)
-		{
-			ItemAttributes itemAttributes = null;
-			float num = float.MaxValue;
-			ItemAttributes[] array = UnityEngine.Object.FindObjectsOfType<ItemAttributes>();
-			foreach (ItemAttributes itemAttributes2 in array)
-			{
-				if (itemAttributes2.gameObject.activeInHierarchy && itemAttributes2.name.StartsWith("Item Cart Small", StringComparison.Ordinal) && Vector3.SqrMagnitude(itemAttributes2.transform.position - position) < num)
-				{
-					itemAttributes = itemAttributes2;
-					num = Vector3.SqrMagnitude(itemAttributes2.transform.position - position);
-				}
-			}
-			if (itemAttributes != null && num <= 25f)
-			{
-				replacement = itemAttributes.gameObject;
-			}
-			if (replacement == null)
-			{
-				yield return null;
-			}
-			frame++;
-		}
-		if (replacement == null)
-		{
-			Plugin.Log.LogError("Vanilla small cart replacement did not spawn; the old Minecart remains disabled to prevent the error flood.");
-			yield break;
-		}
-		replacement.AddComponent<MinecartReplacementMarker>();
-		RenameMinecart(replacement);
-		ApplyMinecartVisual(replacement, legacyCart);
-		Plugin.Log.LogInfo("Stronghold Minecart replacement is ready.");
 	}
 
-	private static void ApplyMinecartVisual(GameObject replacement, GameObject legacyCart)
+	internal static void AttachIncomingReplacement(GameObject replacement)
 	{
-		if (replacement.transform.Find("Stronghold Minecart Visual") != null)
+		MinecartReplacementAssets.ConfigureSpawnedReplacement(replacement);
+		if (!TryGetReplacementIdentity(replacement, out MinecartSpawnIdentity identity))
+		{
+			Plugin.Log.LogError("Dedicated Minecart replacement was spawned without valid host identity data; its local Minecart visual cannot be attached.");
+			return;
+		}
+		MinecartReplacementController minecartReplacementController = UnityEngine.Object.FindObjectOfType<MinecartReplacementController>();
+		if (minecartReplacementController == null)
+		{
+			minecartReplacementController = new GameObject("Stronghold Minecart Replacement").AddComponent<MinecartReplacementController>();
+			UnityEngine.Object.DontDestroyOnLoad(minecartReplacementController.gameObject);
+		}
+		minecartReplacementController.StartCoroutine(minecartReplacementController.AttachVisualWhenReady(replacement, identity));
+	}
+
+	private void HandleLegacyMinecart(GameObject legacyCart)
+	{
+		if (legacyCart == null || !processedInstanceIds.Add(legacyCart.GetInstanceID()))
 		{
 			return;
 		}
-		Material fallbackMaterial = null;
+		Vector3 position = legacyCart.transform.position;
+		Quaternion rotation = legacyCart.transform.rotation;
+		MinecartSpawnIdentity minecartSpawnIdentity = CreateIdentity(position);
+		ValidateSpawnedMinecartPreset(legacyCart, minecartSpawnIdentity);
+		legacyCart.SetActive(value: false);
+		suppressedMinecarts[minecartSpawnIdentity] = legacyCart;
+		AttachWaitingReplacements();
+		bool isHost = !SemiFunc.IsMultiplayer() || PhotonNetwork.IsMasterClient;
+		if (!spawnPolicy.TryClaim(minecartSpawnIdentity, isHost))
+		{
+			return;
+		}
+		if (!NetworkPrefabs.TryGetNetworkPrefabRef("nezzy.MinecartFix", out PrefabRef prefabRef))
+		{
+			Plugin.Log.LogError($"Minecart {minecartSpawnIdentity} was spawned, but the dedicated replacement prefab is not registered. The malformed original remains suppressed.");
+			return;
+		}
+		GameObject gameObject = NetworkPrefabs.SpawnNetworkPrefab(prefabRef, position, rotation, 0, new object[7] { 1f, 1f, 1f, minecartSpawnIdentity.XMillimeters, minecartSpawnIdentity.YMillimeters, minecartSpawnIdentity.ZMillimeters, minecartSpawnIdentity.Occurrence });
+		if (gameObject == null)
+		{
+			Plugin.Log.LogError($"Minecart {minecartSpawnIdentity} could not be network-spawned by the host. The malformed original remains suppressed.");
+			return;
+		}
+		gameObject.name = "Minecart";
+		if (gameObject.GetComponent<MinecartReplacementMarker>() == null)
+		{
+			gameObject.AddComponent<MinecartReplacementMarker>();
+		}
+		AttachVisual(gameObject, minecartSpawnIdentity);
+		Plugin.Log.LogInfo("Broken Minecart found and replaced.");
+	}
+
+	private MinecartSpawnIdentity CreateIdentity(Vector3 position)
+	{
+		string key = $"{Math.Round(position.x, 3)}:{Math.Round(position.y, 3)}:{Math.Round(position.z, 3)}";
+		positionOccurrences.TryGetValue(key, out var value);
+		positionOccurrences[key] = value + 1;
+		return MinecartSpawnIdentity.FromPosition(position.x, position.y, position.z, value);
+	}
+
+	private bool AttachVisual(GameObject replacement, MinecartSpawnIdentity identity, bool logFailure = true)
+	{
+		if (replacement.transform.Find("Minecart Visual") != null)
+		{
+			return true;
+		}
+		if (!suppressedMinecarts.TryGetValue(identity, out GameObject value))
+		{
+			value = FindUniqueLocalMinecartNear(identity);
+			if (value == null)
+			{
+				return false;
+			}
+		}
+		MeshRenderer meshRenderer = Array.Find(value.GetComponentsInChildren<MeshRenderer>(includeInactive: true), (MeshRenderer candidate) => candidate.name == "Cart Mesh");
+		MeshFilter meshFilter = ((meshRenderer == null) ? null : meshRenderer.GetComponent<MeshFilter>());
+		if (meshFilter == null || meshFilter.sharedMesh == null)
+		{
+			return false;
+		}
+		Material fallbackMaterial = FindNativeFallbackMaterial(replacement);
+		GameObject gameObject = new GameObject("Minecart Visual");
+		gameObject.transform.SetParent(replacement.transform, worldPositionStays: false);
+		Transform transform = meshRenderer.transform;
+		gameObject.transform.localPosition = value.transform.InverseTransformPoint(transform.position);
+		gameObject.transform.localRotation = Quaternion.Inverse(value.transform.rotation) * transform.rotation;
+		gameObject.transform.localScale = transform.localScale;
+		gameObject.AddComponent<MeshFilter>().sharedMesh = meshFilter.sharedMesh;
+		MeshRenderer meshRenderer2 = gameObject.AddComponent<MeshRenderer>();
+		meshRenderer2.sharedMaterials = CompatibleMaterials(meshRenderer.sharedMaterials, fallbackMaterial);
+		meshRenderer2.shadowCastingMode = meshRenderer.shadowCastingMode;
+		meshRenderer2.receiveShadows = meshRenderer.receiveShadows;
+		Renderer[] componentsInChildren = replacement.GetComponentsInChildren<Renderer>(includeInactive: true);
+		foreach (Renderer renderer in componentsInChildren)
+		{
+			if (renderer.gameObject != gameObject && renderer.gameObject.name != "Minecart Strong Grab Marker")
+			{
+				renderer.enabled = false;
+			}
+		}
+		Canvas[] componentsInChildren2 = replacement.GetComponentsInChildren<Canvas>(includeInactive: true);
+		foreach (Canvas canvas in componentsInChildren2)
+		{
+			canvas.enabled = false;
+		}
+		return true;
+	}
+
+	private GameObject? FindUniqueLocalMinecartNear(MinecartSpawnIdentity identity)
+	{
+		Vector3 vector = new Vector3((float)identity.XMillimeters / 1000f, (float)identity.YMillimeters / 1000f, (float)identity.ZMillimeters / 1000f);
+		List<GameObject> list = new List<GameObject>();
+		foreach (GameObject value in suppressedMinecarts.Values)
+		{
+			if (value != null && Vector3.SqrMagnitude(value.transform.position - vector) <= 0.25f)
+			{
+				list.Add(value);
+			}
+		}
+		if (list.Count != 1)
+		{
+			return null;
+		}
+		return list[0];
+	}
+
+	private static Material? FindNativeFallbackMaterial(GameObject replacement)
+	{
 		MeshRenderer[] componentsInChildren = replacement.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
 		foreach (MeshRenderer meshRenderer in componentsInChildren)
 		{
 			if (meshRenderer.sharedMaterial != null && meshRenderer.sharedMaterial.shader != null)
 			{
-				fallbackMaterial = meshRenderer.sharedMaterial;
-				break;
+				return meshRenderer.sharedMaterial;
 			}
 		}
-		MeshRenderer meshRenderer2 = Array.Find(legacyCart.GetComponentsInChildren<MeshRenderer>(includeInactive: true), (MeshRenderer candidate) => candidate.name == "Cart Mesh");
-		MeshFilter meshFilter = ((meshRenderer2 == null) ? null : meshRenderer2.GetComponent<MeshFilter>());
-		if (meshFilter == null || meshFilter.sharedMesh == null)
-		{
-			Plugin.Log.LogError("Could not find the original Minecart Cart Mesh; Small Cart will keep its vanilla appearance.");
-			return;
-		}
-		GameObject gameObject = new GameObject("Stronghold Minecart Visual");
-		gameObject.transform.SetParent(replacement.transform, worldPositionStays: false);
-		gameObject.transform.localPosition = legacyCart.transform.InverseTransformPoint(meshRenderer2.transform.position);
-		gameObject.transform.localRotation = Quaternion.Inverse(legacyCart.transform.rotation) * meshRenderer2.transform.rotation;
-		gameObject.transform.localScale = meshRenderer2.transform.localScale;
-		gameObject.AddComponent<MeshFilter>().sharedMesh = meshFilter.sharedMesh;
-		MeshRenderer meshRenderer3 = gameObject.AddComponent<MeshRenderer>();
-		meshRenderer3.sharedMaterials = CompatibleMaterials(meshRenderer2.sharedMaterials, fallbackMaterial);
-		meshRenderer3.shadowCastingMode = meshRenderer2.shadowCastingMode;
-		meshRenderer3.receiveShadows = meshRenderer2.receiveShadows;
-		Renderer[] componentsInChildren2 = replacement.GetComponentsInChildren<Renderer>(includeInactive: true);
-		foreach (Renderer renderer in componentsInChildren2)
-		{
-			if (renderer.gameObject != gameObject)
-			{
-				renderer.enabled = false;
-			}
-		}
-		Canvas[] componentsInChildren3 = replacement.GetComponentsInChildren<Canvas>(includeInactive: true);
-		foreach (Canvas canvas in componentsInChildren3)
-		{
-			canvas.enabled = false;
-		}
+		return null;
 	}
 
 	private static Material[] CompatibleMaterials(Material[] materials, Material? fallbackMaterial)
@@ -137,32 +191,71 @@ internal sealed class MinecartReplacementController : MonoBehaviour
 		for (int i = 0; i < materials.Length; i++)
 		{
 			Material material = materials[i];
-			if (material == null || material.shader != null || fallbackMaterial == null || fallbackMaterial.shader == null)
+			if (material == null || material.shader != null || fallbackMaterial?.shader == null)
 			{
 				array[i] = material;
 				continue;
 			}
-			Material material2 = new Material(fallbackMaterial.shader)
+			array[i] = new Material(fallbackMaterial.shader)
 			{
 				mainTexture = material.mainTexture,
 				color = material.color
 			};
-			array[i] = material2;
 		}
 		return array;
 	}
 
-	private static void RenameMinecart(GameObject replacement)
+	private void AttachWaitingReplacements()
 	{
-		ItemAttributes component = replacement.GetComponent<ItemAttributes>();
-		if (!(component == null) && !(component.item == null))
+		PhysGrabCart[] array = UnityEngine.Object.FindObjectsOfType<PhysGrabCart>();
+		foreach (PhysGrabCart physGrabCart in array)
 		{
-			Item item = UnityEngine.Object.Instantiate(component.item);
-			item.name = "Item Minecart";
-			item.itemName = "Minecart";
-			item.itemNameLocalized = null;
-			component.item = item;
-			replacement.name = "Item Minecart";
+			GameObject gameObject = physGrabCart.gameObject;
+			if ((MinecartReplacementAssets.IsReplacement(gameObject) || gameObject.GetComponent<MinecartReplacementMarker>() != null) && TryGetReplacementIdentity(gameObject, out MinecartSpawnIdentity identity))
+			{
+				AttachVisual(gameObject, identity, logFailure: false);
+			}
+		}
+	}
+
+	private IEnumerator AttachVisualWhenReady(GameObject replacement, MinecartSpawnIdentity identity)
+	{
+		for (int frame = 0; frame < 300; frame++)
+		{
+			if (replacement == null)
+			{
+				break;
+			}
+			if (AttachVisual(replacement, identity, logFailure: false))
+			{
+				break;
+			}
+			yield return null;
+		}
+	}
+
+	private static bool TryGetReplacementIdentity(GameObject replacement, out MinecartSpawnIdentity identity)
+	{
+		object[] array = replacement.GetComponent<PhotonView>()?.InstantiationData;
+		if (array == null || array.Length != 7 || !(array[3] is int num) || !(array[4] is int num2) || !(array[5] is int num3) || !(array[6] is int occurrence))
+		{
+			identity = null;
+			return false;
+		}
+		identity = MinecartSpawnIdentity.FromPosition((float)num / 1000f, (float)num2 / 1000f, (float)num3 / 1000f, occurrence);
+		return true;
+	}
+
+	private static void ValidateSpawnedMinecartPreset(GameObject legacyCart, MinecartSpawnIdentity identity)
+	{
+		MonoBehaviour[] components = legacyCart.GetComponents<MonoBehaviour>();
+		foreach (MonoBehaviour monoBehaviour in components)
+		{
+			FieldInfo field = monoBehaviour.GetType().GetField("physAttributePreset", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+			if (!(field == null) && field.GetValue(monoBehaviour) == null)
+			{
+				break;
+			}
 		}
 	}
 }

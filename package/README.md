@@ -7,8 +7,8 @@ This is one of my favorite custom maps, so I wanted to help keep it playable aft
 ## Fixes
 
 - Attempts to prevent the duplicate Iron Pickaxe / Iron Sword map error, which can sometimes crash the game when more than one exists.
-- Restores Minecart physics using the current Small Cart implementation after the R.E.P.O. `0.4.4.3` / Stronghold `1.14.0` breakage. This replaces the earlier attempted Stronghold `1.11.3` Minecart fix.
-- Keeps the Minecart visual synchronized for host and clients while retaining the current Small Cart hitbox and physics.
+- Replaces each malformed Stronghold Minecart with a dedicated Minecart-sized network prefab. The host creates the replacement and clients receive that exact Photon object.
+- Keeps the Minecart visual synchronized from the locally loaded map object without packaging any Minecraft Stronghold mesh, material, or texture assets. It does not load or fall back to a Small Cart at runtime.
 - Prevents multiplayer inventory warning floods from legacy Stronghold items when they are equipped or unequipped.
 - Repairs the Carved Pumpkin's missing inventory icon.
 - Fixed audio issues after the Cosmetics update in R.E.P.O. `0.4.4.3`.

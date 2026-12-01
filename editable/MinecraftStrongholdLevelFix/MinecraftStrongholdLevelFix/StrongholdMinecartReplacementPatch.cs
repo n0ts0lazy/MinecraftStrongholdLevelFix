@@ -8,8 +8,9 @@ internal static class StrongholdMinecartReplacementPatch
 {
 	private static bool Prefix(PhysGrabCart __instance)
 	{
-		if (__instance.GetComponent<MinecartReplacementMarker>() != null)
+		if (MinecartReplacementAssets.IsReplacement(__instance.gameObject) || __instance.GetComponent<MinecartReplacementMarker>() != null)
 		{
+			MinecartReplacementController.AttachIncomingReplacement(__instance.gameObject);
 			return true;
 		}
 		if (!Plugin.IsStrongholdLevel() || __instance.gameObject.name.IndexOf("Minecart", StringComparison.OrdinalIgnoreCase) < 0)

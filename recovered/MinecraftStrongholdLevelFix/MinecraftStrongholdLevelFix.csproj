@@ -20,23 +20,29 @@
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(GameAssemblies)/UnityEngine.CoreModule.dll</HintPath>
     </Reference>
-    <Reference Include="UnityEngine.UIModule">
-      <HintPath>$(GameAssemblies)/UnityEngine.UIModule.dll</HintPath>
+    <Reference Include="UnityEngine.AssetBundleModule">
+      <HintPath>$(GameAssemblies)/UnityEngine.AssetBundleModule.dll</HintPath>
     </Reference>
     <Reference Include="Assembly-CSharp">
       <HintPath>$(GameAssemblies)/Assembly-CSharp.dll</HintPath>
     </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(GameAssemblies)/UnityEngine.UIModule.dll</HintPath>
+    </Reference>
     <Reference Include="0Harmony">
       <HintPath>$(BepInExCore)/0Harmony.dll</HintPath>
-    </Reference>
-    <Reference Include="PhotonUnityNetworking">
-      <HintPath>$(GameAssemblies)/PhotonUnityNetworking.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.PhysicsModule">
       <HintPath>$(GameAssemblies)/UnityEngine.PhysicsModule.dll</HintPath>
     </Reference>
+    <Reference Include="PhotonUnityNetworking">
+      <HintPath>$(GameAssemblies)/PhotonUnityNetworking.dll</HintPath>
+    </Reference>
     <Reference Include="UnityEngine.AudioModule">
       <HintPath>$(GameAssemblies)/UnityEngine.AudioModule.dll</HintPath>
+    </Reference>
+    <Reference Include="REPOLib">
+      <HintPath>$(REPOLibDll)</HintPath>
     </Reference>
     <Reference Include="UnityEngine.ParticleSystemModule">
       <HintPath>$(GameAssemblies)/UnityEngine.ParticleSystemModule.dll</HintPath>
