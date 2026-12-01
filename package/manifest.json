@@ -1,0 +1,10 @@
+{
+  "name": "MinecraftStrongholdLevelFix",
+  "version_number": "0.1.0",
+  "website_url": "",
+  "description": "Compatibility fixes for AriIcedT's Minecraft Stronghold Level on R.E.P.O. 0.4.4.3.",
+  "dependencies": [
+    "AriIcedT-MinecraftStrongholdLevel-1.14.0",
+    "Zehs-REPOLib-4.2.0"
+  ]
+}
