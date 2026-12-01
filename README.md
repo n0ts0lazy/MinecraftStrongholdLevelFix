@@ -1,10 +1,10 @@
-# MinecraftStrongholdLevelFix 0.1.0
+# MinecraftStrongholdLevelFix 0.2.0
 
 Compatibility fixes for AriIcedT's Minecraft Stronghold Level on R.E.P.O. 0.4.4.3.
 
 Recovered source. ILSpy 9.1 decompilation of the published plug-in and preloader DLLs in recovered/. Each input DLL matches the corresponding Thunderstore member by SHA-256. The original authoring project is missing.
 
-[Install this version from Thunderstore](https://thunderstore.io/c/repo/p/nezzy/MinecraftStrongholdLevelFix/v/0.1.0/) Â· [GitHub Release](https://github.com/n0ts0lazy/MinecraftStrongholdLevelFix/releases/tag/v0.1.0) Â· [Original package guide](package/README.md)
+[Install this version from Thunderstore](https://thunderstore.io/c/repo/p/nezzy/MinecraftStrongholdLevelFix/v/0.2.0/) Â· [GitHub Release](https://github.com/n0ts0lazy/MinecraftStrongholdLevelFix/releases/tag/v0.2.0) Â· [Original package guide](package/README.md)
 
 ## Source and build
 
